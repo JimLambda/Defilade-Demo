@@ -1,7 +1,0 @@
-[11:53:31.157] [DefiladeSE] DefiladeSE Native Bootstrap v1.0.0 initializing...
-[11:53:31.169] [DefiladeSE] Original libsentry_orig.dll initialized and chained cleanly.
-[11:53:35.228] [DefiladeSE] Reached GDEXTENSION_INITIALIZATION_SCENE.
-[11:53:35.229] [DefiladeSE] Registered DefiladeSE main_loop_callbacks directly.
-[11:54:05.737] [DefiladeSE] MainLoop startup_func invoked (deferring DefiladeSE mount to first frame).
-[11:54:25.625] [DefiladeSE] Bootstrapping DefiladeSE (frame) from: E:\wwf_folder\runnings\games\steam\software\steamapps\common\Defilade Demo\mods\DefiladeSE\core\DefiladeSE.gd (25262 bytes)
-[11:54:25.958] [DefiladeSE] SUCCESS: Mounted /root/DefiladeSE into live SceneTree!
