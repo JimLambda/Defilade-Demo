@@ -1,0 +1,10 @@
+{
+  "id": "infinite_forward_bases",
+  "name": "Infinite Forward Bases",
+  "version": "1.0.0",
+  "author": "Local",
+  "description": "Removes the forward-base count cap and lets FOBs be built close together.",
+  "priority": 210,
+  "depends": [],
+  "entry": "main.gd"
+}
