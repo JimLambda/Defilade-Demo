@@ -9,6 +9,7 @@ var _diag_done = false
 var _ui_diag_done = false
 var _methods_diag_done = false
 var _force_probe_done = false
+var _cap_ui_diag_done = false
 
 func _mod_init(api) -> void:
 	_api = api
@@ -101,6 +102,13 @@ func _mod_init(api) -> void:
 		"default": true
 	})
 
+	_api.register_setting("log_cap_ui_v1", {
+		"type": "bool",
+		"label": "Log Live Unit-Cap UI Text Once",
+		"description": "Enable while the unit is grayed out to capture the exact cap tooltip node.",
+		"default": false
+	})
+
 	_api.register_setting("log_changes", {
 		"type": "bool",
 		"label": "Log Every Cap Change",
@@ -116,7 +124,8 @@ func _mod_init(api) -> void:
 	})
 
 	_api.on("match_started", func(_g): apply_all())
-	_api.log_info("INFINITE UNIT CAP v1.1.6: Loaded")
+	_api.register_hotkey("log_cap_ui_hotkey", KEY_F7, "Log Unit-Cap UI Text (while hovering)", _log_cap_ui)
+	_api.log_info("INFINITE UNIT CAP v1.1.8: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	_restore_force_cap_if_needed(_collect_objects())
@@ -175,6 +184,10 @@ func apply_all() -> void:
 
 	if bool(_api.get_setting("diagnostics", false)) and not _diag_done:
 		_log_diagnostics(objects)
+
+	if bool(_api.get_setting("log_cap_ui_v1", false)) and not _cap_ui_diag_done:
+		_log_cap_ui()
+		_cap_ui_diag_done = true
 
 	if bool(_api.get_setting("ui_diagnostics", false)) and not _ui_diag_done:
 		_log_ui_ranges()
@@ -542,6 +555,30 @@ func _log_diagnostics(objects: Array) -> void:
 			if lower.contains(" men ") or lower.contains(" unit") or lower.contains(" squad") or lower.contains(" cap") or lower.contains(" limit") or lower.contains(" limiter") or lower.contains(" max"):
 				message += str(obj.name) + "." + prop + "=" + str(obj.get(prop)) + " | "
 	_api.log_info("INFINITE UNIT CAP DIAG: " + message)
+
+func _log_cap_ui() -> void:
+	var message = ""
+	for node in _api.find_nodes("*", "Control"):
+		if not is_instance_valid(node):
+			continue
+		if str(node.get_path()).find("DefiladeSE") >= 0:
+			continue
+		var info = ""
+		for prop in ["text", "tooltip_text"]:
+			if not _api.has_prop(node, prop):
+				continue
+			var text = str(node.get(prop))
+			var lower = text.to_lower()
+			if lower.contains("cap") or lower.contains("120") or _is_unit_text(text):
+				info += " " + prop + "=" + text
+		if info == "":
+			continue
+		var script_path = ""
+		var script = node.get_script()
+		if script != null:
+			script_path = str(script.resource_path)
+		message += str(node.get_path()) + " script=" + script_path + info + " | "
+	_api.log_info("INFINITE UNIT CAP UI TEXT DIAG: " + message)
 
 func _log_ui_ranges() -> void:
 	_ui_diag_done = true
