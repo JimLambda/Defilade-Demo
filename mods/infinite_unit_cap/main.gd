@@ -132,7 +132,8 @@ func _mod_init(api) -> void:
 
 	_api.on("match_started", func(_g): apply_all())
 	_api.register_hotkey("log_cap_ui_hotkey", KEY_F7, "Log Unit-Cap UI Text (while hovering)", _log_cap_ui)
-	_api.log_info("INFINITE UNIT CAP v1.1.11: Loaded")
+	_api.register_hotkey("dump_scripts_hotkey", KEY_F6, "Dump Game Script Sources", _dump_script_sources)
+	_api.log_info("INFINITE UNIT CAP v1.2.0: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	_restore_force_cap_if_needed(_collect_objects())
@@ -617,6 +618,29 @@ func _log_diagnostics(objects: Array) -> void:
 			if lower.contains(" men ") or lower.contains(" unit") or lower.contains(" squad") or lower.contains(" cap") or lower.contains(" limit") or lower.contains(" limiter") or lower.contains(" max"):
 				message += str(obj.name) + "." + prop + "=" + str(obj.get(prop)) + " | "
 	_api.log_info("INFINITE UNIT CAP DIAG: " + message)
+
+func _dump_script_sources() -> void:
+	var folder := "user://defilade_script_dumps"
+	DirAccess.make_dir_recursive_absolute(folder)
+	var paths := [
+		"res://scripts/logistics/supply_net.gd",
+		"res://scripts/ui/command.gd",
+		"res://scripts/ui/rts_panel.gd",
+		"res://scripts/core/match_config.gd"
+	]
+	var written := []
+	for path in paths:
+		var script = load(path)
+		if script == null or not (script is GDScript):
+			continue
+		var source := str(script.source_code)
+		var file = FileAccess.open(folder + "/" + path.get_file(), FileAccess.WRITE)
+		if file == null:
+			continue
+		file.store_string(source)
+		file.close()
+		written.append(path.get_file() + "(" + str(source.length()) + ")")
+	_api.log_info("INFINITE UNIT CAP SCRIPT DUMP: " + ProjectSettings.globalize_path(folder) + " files=" + str(written))
 
 func _log_cap_ui() -> void:
 	var message = ""
