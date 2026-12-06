@@ -87,6 +87,13 @@ func _mod_init(api) -> void:
 		"default": true
 	})
 
+	_api.register_setting("force_cap_copy_v1", {
+		"type": "bool",
+		"label": "Override force_cap (State-Preserving)",
+		"description": "Overrides the hardcoded 120 and restores all Supply variables after the swap.",
+		"default": true
+	})
+
 	_api.register_setting("log_changes", {
 		"type": "bool",
 		"label": "Log Every Cap Change",
@@ -102,7 +109,7 @@ func _mod_init(api) -> void:
 	})
 
 	_api.on("match_started", func(_g): apply_all())
-	_api.log_info("INFINITE UNIT CAP v1.1.2: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.1.4: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	apply_all()
@@ -145,8 +152,10 @@ func apply_all() -> void:
 	_restore_force_cap_if_needed(objects)
 
 	if bool(_api.get_setting("probe_force_cap_v1", true)) and not _force_probe_done:
-		_probe_force_cap(objects)
-		_force_probe_done = true
+		if _probe_force_cap(objects):
+			_force_probe_done = true
+
+	_patch_force_cap_safe(objects)
 
 	if bool(_api.get_setting("scan_all_nodes_perf", false)):
 		for node in _api.find_nodes("*", ""):
@@ -314,14 +323,14 @@ func _raise_value(v, cap: int):
 		return {"changed": false, "value": v}
 	return {"changed": false, "value": v}
 
-func _probe_force_cap(objects) -> void:
+func _probe_force_cap(objects) -> bool:
 	var sup = null
 	for obj in objects:
 		if obj != null and is_instance_valid(obj) and obj.has_method("force_cap"):
 			sup = obj
 			break
 	if sup == null:
-		return
+		return false
 	var base := float(sup.call("force_cap", 0))
 	var target := float(_cap_value)
 	var words := ["cap", "force", "men", "unit", "limit", "max", "rule", "mode", "squad", "weight"]
@@ -347,7 +356,7 @@ func _probe_force_cap(objects) -> void:
 				if after > base + 0.5:
 					_remember(obj, prop, current)
 					_api.log_info("INFINITE UNIT CAP: force_cap controlled by " + str(obj.name) + "." + prop + " -> " + str(after))
-					return
+					return true
 				obj.set(prop, current)
 			elif current is Dictionary:
 				var original_dict: Dictionary = current.duplicate(true)
@@ -361,20 +370,64 @@ func _probe_force_cap(objects) -> void:
 						if after2 > base + 0.5:
 							_remember(obj, prop, original_dict)
 							_api.log_info("INFINITE UNIT CAP: force_cap controlled by " + str(obj.name) + "." + prop + "[" + str(key) + "] -> " + str(after2))
-							return
+							return true
 						obj.set(prop, original_dict)
 	_api.log_info("INFINITE UNIT CAP: no property controlled force_cap (base=" + str(base) + ").")
+	return true
+
+func _patch_force_cap_safe(objects) -> void:
+	if not bool(_api.get_setting("force_cap_copy_v1", true)):
+		return
+	var sup = null
+	for obj in objects:
+		if obj != null and is_instance_valid(obj) and obj.has_method("force_cap"):
+			sup = obj
+			break
+	if sup == null or sup.has_meta("no_cap_force_patched_v2"):
+		return
+	var base_script = sup.get_script()
+	if base_script == null or str(base_script.resource_path).is_empty():
+		return
+	var saved = {}
+	for p in sup.get_property_list():
+		var prop = str(p.get("name", ""))
+		if prop.is_empty() or prop == "script":
+			continue
+		saved[prop] = sup.get(prop)
+	var src = "extends \"" + str(base_script.resource_path) + "\"\nfunc force_cap(team):\n\treturn " + str(float(_cap_value)) + "\n"
+	var derived = GDScript.new()
+	derived.source_code = src
+	if derived.reload(false) != OK:
+		_api.log_warn("INFINITE UNIT CAP: force_cap override failed to compile.")
+		return
+	_remember(sup, "script", base_script)
+	sup.set_script(derived)
+	for prop in saved.keys():
+		if _api.has_prop(sup, prop):
+			sup.set(prop, saved[prop])
+	sup.set_meta("no_cap_force_patched_v2", true)
+	_api.log_info("INFINITE UNIT CAP: force_cap overridden -> " + str(float(_cap_value)) + " (state restored)")
 
 func _restore_force_cap_if_needed(objects) -> void:
 	for obj in objects:
 		if obj == null or not is_instance_valid(obj):
 			continue
-		if not obj.has_meta("no_cap_force_patched"):
+		if not obj.has_meta("no_cap_force_patched") and not obj.has_meta("no_cap_force_patched_v2"):
 			continue
+		var saved = {}
+		for p in obj.get_property_list():
+			var prop = str(p.get("name", ""))
+			if prop.is_empty() or prop == "script":
+				continue
+			saved[prop] = obj.get(prop)
 		var original = load("res://scripts/logistics/supply_net.gd")
 		if original != null:
 			obj.set_script(original)
+			for prop in saved.keys():
+				if _api.has_prop(obj, prop):
+					obj.set(prop, saved[prop])
 			obj.remove_meta("no_cap_force_patched")
+			obj.remove_meta("no_cap_force_patched_v2")
 			_api.log_info("INFINITE UNIT CAP: restored original Supply script.")
 
 func _remember(obj, prop: String, value) -> void:
