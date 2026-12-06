@@ -77,3 +77,6 @@
 *.sqlite3
 *.cache
 *.tmp
+
+# Log files
+*.log
