@@ -133,7 +133,7 @@ func _mod_init(api) -> void:
 	_api.on("match_started", func(_g): apply_all())
 	_api.register_hotkey("log_cap_ui_hotkey", KEY_F7, "Log Unit-Cap UI Text (while hovering)", _log_cap_ui)
 	_api.register_hotkey("dump_scripts_hotkey", KEY_F6, "Dump Game Script Sources", _dump_script_sources)
-	_api.log_info("INFINITE UNIT CAP v1.2.0: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.2.1: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	_restore_force_cap_if_needed(_collect_objects())
@@ -414,7 +414,7 @@ func _patch_force_cap_safe(objects) -> void:
 		if obj != null and is_instance_valid(obj) and obj.has_method("force_cap"):
 			sup = obj
 			break
-	if sup == null or sup.has_meta("no_cap_force_patched_v2"):
+	if sup == null or sup.has_meta("no_cap_force_patched_v3"):
 		return
 	var base_script = sup.get_script()
 	if base_script == null or str(base_script.resource_path).is_empty():
@@ -428,7 +428,12 @@ func _patch_force_cap_safe(objects) -> void:
 	var override_value := float(_cap_value)
 	if override_value < 1.0 or override_value > 10000000.0:
 		override_value = 100000.0
-	var src = "extends \"" + str(base_script.resource_path) + "\"\nfunc force_cap(team):\n\treturn " + str(override_value) + "\n"
+	var src = "extends \"" + str(base_script.resource_path) + "\"\n"
+	src += "func force_cap(team):\n\treturn " + str(override_value) + "\n"
+	src += "func men_for(trainer, unit):\n\treturn 0\n"
+	src += "func men_for_tool(t):\n\treturn 0\n"
+	src += "func has_men(team, n, force):\n\treturn true\n"
+	src += "func spend_men(team, n, force):\n\treturn true\n"
 	var derived = GDScript.new()
 	derived.source_code = src
 	if derived.reload(false) != OK:
@@ -439,8 +444,8 @@ func _patch_force_cap_safe(objects) -> void:
 	for prop in saved.keys():
 		if _api.has_prop(sup, prop):
 			sup.set(prop, saved[prop])
-	sup.set_meta("no_cap_force_patched_v2", true)
-	_api.log_info("INFINITE UNIT CAP: force_cap overridden -> " + str(override_value) + " (state restored)")
+	sup.set_meta("no_cap_force_patched_v3", true)
+	_api.log_info("INFINITE UNIT CAP: force_cap/men_cost overridden -> " + str(override_value) + " (state restored)")
 
 func _patch_cap_weight_safe(objects) -> void:
 	if not bool(_api.get_setting("cap_weight_copy_v1", true)):
@@ -533,7 +538,7 @@ func _restore_force_cap_if_needed(objects) -> void:
 		if obj == null or not is_instance_valid(obj):
 			continue
 		var script_path = ""
-		if obj.has_meta("no_cap_force_patched") or obj.has_meta("no_cap_force_patched_v2"):
+		if obj.has_meta("no_cap_force_patched") or obj.has_meta("no_cap_force_patched_v2") or obj.has_meta("no_cap_force_patched_v3"):
 			script_path = "res://scripts/logistics/supply_net.gd"
 		elif obj.has_meta("no_cap_weight_patched_v2"):
 			script_path = "res://scripts/ui/command.gd"
@@ -553,6 +558,7 @@ func _restore_force_cap_if_needed(objects) -> void:
 					obj.set(prop, saved[prop])
 			obj.remove_meta("no_cap_force_patched")
 			obj.remove_meta("no_cap_force_patched_v2")
+			obj.remove_meta("no_cap_force_patched_v3")
 			obj.remove_meta("no_cap_weight_patched_v2")
 			_api.log_info("INFINITE UNIT CAP: restored original script on " + str(obj.name) + ".")
 
