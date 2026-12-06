@@ -79,6 +79,13 @@ func _mod_init(api) -> void:
 		"default": true
 	})
 
+	_api.register_setting("patch_force_cap_v1", {
+		"type": "bool",
+		"label": "Override Supply.force_cap()",
+		"description": "Replaces the 120.0 force cap method with the replacement cap value.",
+		"default": true
+	})
+
 	_api.register_setting("log_changes", {
 		"type": "bool",
 		"label": "Log Every Cap Change",
@@ -94,7 +101,7 @@ func _mod_init(api) -> void:
 	})
 
 	_api.on("match_started", func(_g): apply_all())
-	_api.log_info("INFINITE UNIT CAP v1.0.9: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.1.0: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	apply_all()
@@ -134,6 +141,7 @@ func apply_all() -> void:
 
 	_patch_limiter(objects)
 	_reset_men_bought(objects)
+	_patch_force_cap(objects)
 
 	if bool(_api.get_setting("scan_all_nodes_perf", false)):
 		for node in _api.find_nodes("*", ""):
@@ -300,6 +308,30 @@ func _raise_value(v, cap: int):
 			return {"changed": true, "value": out}
 		return {"changed": false, "value": v}
 	return {"changed": false, "value": v}
+
+func _patch_force_cap(objects) -> void:
+	if not bool(_api.get_setting("patch_force_cap_v1", true)):
+		return
+	var sup = null
+	for obj in objects:
+		if obj != null and is_instance_valid(obj) and obj.has_method("force_cap"):
+			sup = obj
+			break
+	if sup == null or sup.has_meta("no_cap_force_patched"):
+		return
+	var base_script = sup.get_script()
+	if base_script == null or str(base_script.resource_path).is_empty():
+		return
+	var src = "extends \"" + str(base_script.resource_path) + "\"\nfunc force_cap(team):\n\treturn " + str(float(_cap_value)) + "\n"
+	var derived = GDScript.new()
+	derived.source_code = src
+	if derived.reload(false) != OK:
+		_api.log_warn("INFINITE UNIT CAP: could not compile force_cap override.")
+		return
+	_remember(sup, "script", base_script)
+	sup.set_script(derived)
+	sup.set_meta("no_cap_force_patched", true)
+	_api.log_info("INFINITE UNIT CAP: force_cap overridden -> " + str(float(_cap_value)))
 
 func _remember(obj, prop: String, value) -> void:
 	var key = str(obj.get_instance_id()) + ":" + prop
