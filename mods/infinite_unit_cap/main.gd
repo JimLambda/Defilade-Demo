@@ -109,9 +109,10 @@ func _mod_init(api) -> void:
 	})
 
 	_api.on("match_started", func(_g): apply_all())
-	_api.log_info("INFINITE UNIT CAP v1.1.4: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.1.5: Loaded")
 
 func _mod_ready(_api_passed) -> void:
+	_restore_force_cap_if_needed(_collect_objects())
 	apply_all()
 
 func _mod_unload() -> void:
@@ -149,7 +150,6 @@ func apply_all() -> void:
 
 	_patch_limiter(objects)
 	_reset_men_bought(objects)
-	_restore_force_cap_if_needed(objects)
 
 	if bool(_api.get_setting("probe_force_cap_v1", true)) and not _force_probe_done:
 		if _probe_force_cap(objects):
@@ -394,7 +394,10 @@ func _patch_force_cap_safe(objects) -> void:
 		if prop.is_empty() or prop == "script":
 			continue
 		saved[prop] = sup.get(prop)
-	var src = "extends \"" + str(base_script.resource_path) + "\"\nfunc force_cap(team):\n\treturn " + str(float(_cap_value)) + "\n"
+	var override_value := float(_cap_value)
+	if override_value < 1.0 or override_value > 10000000.0:
+		override_value = 100000.0
+	var src = "extends \"" + str(base_script.resource_path) + "\"\nfunc force_cap(team):\n\treturn " + str(override_value) + "\n"
 	var derived = GDScript.new()
 	derived.source_code = src
 	if derived.reload(false) != OK:
@@ -406,7 +409,7 @@ func _patch_force_cap_safe(objects) -> void:
 		if _api.has_prop(sup, prop):
 			sup.set(prop, saved[prop])
 	sup.set_meta("no_cap_force_patched_v2", true)
-	_api.log_info("INFINITE UNIT CAP: force_cap overridden -> " + str(float(_cap_value)) + " (state restored)")
+	_api.log_info("INFINITE UNIT CAP: force_cap overridden -> " + str(override_value) + " (state restored)")
 
 func _restore_force_cap_if_needed(objects) -> void:
 	for obj in objects:
