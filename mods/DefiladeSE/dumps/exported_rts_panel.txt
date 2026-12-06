@@ -1,0 +1,22 @@
+# RTS balance -- 2026-12-06T18:42:32
+
+# --- force ---
+unit cap  with no base  (--unitcap) = 20    # was 12  ·  RtsSettings.unit_cap_base
+unit cap  per base  (--unitcap) = 11    # was 6  ·  RtsSettings.unit_cap_per_fob
+
+# --- prices ---
+tank = 1344    # was 672  ·  CommandLayer.TOOL_COST[15]
+technical = 390    # was 195  ·  CommandLayer.TOOL_COST[17]
+leopard 2 = 1220    # was 610  ·  CommandLayer.TOOL_COST[34]
+bmp = 842    # was 421  ·  CommandLayer.TOOL_COST[35]
+bradley = 842    # was 421  ·  CommandLayer.TOOL_COST[36]
+t-90 = 1344    # was 672  ·  CommandLayer.TOOL_COST[47]
+kozak-5 = 410    # was 205  ·  CommandLayer.TOOL_COST[62]
+maxxpro = 440    # was 220  ·  CommandLayer.TOOL_COST[63]
+stryker = 430    # was 215  ·  CommandLayer.TOOL_COST[64]
+btr-80 = 430    # was 215  ·  CommandLayer.TOOL_COST[65]
+jeep = 300    # was 150  ·  CommandLayer.TOOL_COST[66]
+t-72 = 1344    # was 672  ·  CommandLayer.TOOL_COST[79]
+
+
+

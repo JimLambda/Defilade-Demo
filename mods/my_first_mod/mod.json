@@ -1,0 +1,12 @@
+{
+  "id": "my_first_mod",
+  "name": "My First Defilade Mod",
+  "version": "1.0.0",
+  "author": "JimLambda",
+  "description": "Short summary shown inside the F9 Mod Menu.",
+  "priority": 100,
+  "depends": [],
+  "entry": "main.gd",
+  "packs": [],
+  "patches": ""
+}
