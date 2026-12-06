@@ -10,6 +10,7 @@ var _ui_diag_done = false
 var _methods_diag_done = false
 var _force_probe_done = false
 var _cap_ui_diag_done = false
+var _rts_patch = null
 
 func _mod_init(api) -> void:
 	_api = api
@@ -109,6 +110,13 @@ func _mod_init(api) -> void:
 		"default": false
 	})
 
+	_api.register_setting("patch_rts_settings_v1", {
+		"type": "bool",
+		"label": "Raise RtsSettings Unit Cap",
+		"description": "Sets RtsSettings.unit_cap_base and unit_cap_per_fob to the replacement value.",
+		"default": true
+	})
+
 	_api.register_setting("log_changes", {
 		"type": "bool",
 		"label": "Log Every Cap Change",
@@ -125,7 +133,7 @@ func _mod_init(api) -> void:
 
 	_api.on("match_started", func(_g): apply_all())
 	_api.register_hotkey("log_cap_ui_hotkey", KEY_F7, "Log Unit-Cap UI Text (while hovering)", _log_cap_ui)
-	_api.log_info("INFINITE UNIT CAP v1.1.8: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.1.9: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	_restore_force_cap_if_needed(_collect_objects())
@@ -173,6 +181,7 @@ func apply_all() -> void:
 
 	_patch_force_cap_safe(objects)
 	_patch_cap_weight_safe(objects)
+	_patch_rts_settings()
 
 	if bool(_api.get_setting("scan_all_nodes_perf", false)):
 		for node in _api.find_nodes("*", ""):
@@ -464,6 +473,21 @@ func _patch_cap_weight_safe(objects) -> void:
 			cmd.set(prop, saved[prop])
 	cmd.set_meta("no_cap_weight_patched_v2", true)
 	_api.log_info("INFINITE UNIT CAP: Command._cap_weight overridden -> 0.0 (state restored)")
+
+func _patch_rts_settings() -> void:
+	if not bool(_api.get_setting("patch_rts_settings_v1", true)):
+		return
+	if _rts_patch == null:
+		_rts_patch = _api.load_script("rts_patch.gd")
+	if _rts_patch == null:
+		return
+	var value := int(_cap_value)
+	if value < 1 or value > 10000000:
+		value = 100000
+	var instance = _rts_patch.new()
+	if instance == null:
+		return
+	instance.call("apply", value)
 
 func _restore_force_cap_if_needed(objects) -> void:
 	for obj in objects:
