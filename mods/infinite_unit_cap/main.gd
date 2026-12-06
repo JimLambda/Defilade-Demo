@@ -72,11 +72,11 @@ func _mod_init(api) -> void:
 		"default": true
 	})
 
-	_api.register_setting("reset_men_bought", {
+	_api.register_setting("reset_men_bought_v2", {
 		"type": "bool",
-		"label": "Also Reset Supply.men_bought Counters",
-		"description": "Fallback only: zeros the per-team infantry purchase counters if a cap remains.",
-		"default": false
+		"label": "Reset Supply.men_bought Counters",
+		"description": "Zeros the per-team infantry purchase counter that drives the 120 cap.",
+		"default": true
 	})
 
 	_api.register_setting("log_changes", {
@@ -94,7 +94,7 @@ func _mod_init(api) -> void:
 	})
 
 	_api.on("match_started", func(_g): apply_all())
-	_api.log_info("INFINITE UNIT CAP v1.0.8: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.0.9: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	apply_all()
@@ -334,7 +334,7 @@ func _patch_limiter(objects) -> void:
 				_api.log_info("INFINITE UNIT CAP: " + str(obj.name) + ".master_limiter -> false")
 
 func _reset_men_bought(objects) -> void:
-	if not bool(_api.get_setting("reset_men_bought", false)):
+	if not bool(_api.get_setting("reset_men_bought_v2", true)):
 		return
 	for obj in objects:
 		if obj == null or not is_instance_valid(obj):
@@ -437,6 +437,24 @@ func _log_cap_values(objects) -> void:
 		message += "cap_words=" + str(sup.call("cap_words", 0)) + " | "
 	if sup.has_method("no_men_words"):
 		message += "no_men_words=" + str(sup.call("no_men_words", 0, 5)) + " | "
+	if sup.has_method("base_cap"):
+		message += "base_cap=" + str(sup.call("base_cap")) + " | "
+	if sup.has_method("_zone_limit"):
+		message += "zone_limit=" + str(sup.call("_zone_limit")) + " | "
+	for team in range(2):
+		if sup.has_method("at_base_cap"):
+			message += "t" + str(team) + " at_base_cap=" + str(sup.call("at_base_cap", team)) + " | "
+		if sup.has_method("force_cap"):
+			message += "t" + str(team) + " force_cap=" + str(sup.call("force_cap", team)) + " | "
+		if sup.has_method("truck_cap"):
+			message += "t" + str(team) + " truck_cap=" + str(sup.call("truck_cap", team)) + " | "
+	message += "men_bought=" + str(sup.get("men_bought")) + " men_lost=" + str(sup.get("men_lost")) + " | "
+	for obj in objects:
+		if obj != null and is_instance_valid(obj) and obj.has_method("_cap_weight"):
+			message += "t0 cap_weight=" + str(obj.call("_cap_weight", 0)) + " t1 cap_weight=" + str(obj.call("_cap_weight", 1)) + " | "
+			if obj.has_method("_men_gold"):
+				message += "men_gold=" + str(obj.call("_men_gold")) + " | "
+			break
 	var cfg = sup.get("cfg")
 	if cfg != null and is_instance_valid(cfg):
 		for p in cfg.get_property_list():
