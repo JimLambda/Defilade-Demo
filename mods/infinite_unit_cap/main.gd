@@ -10,7 +10,6 @@ var _ui_diag_done = false
 var _methods_diag_done = false
 var _force_probe_done = false
 var _cap_ui_diag_done = false
-var _rts_patch = null
 
 func _mod_init(api) -> void:
 	_api = api
@@ -133,7 +132,7 @@ func _mod_init(api) -> void:
 
 	_api.on("match_started", func(_g): apply_all())
 	_api.register_hotkey("log_cap_ui_hotkey", KEY_F7, "Log Unit-Cap UI Text (while hovering)", _log_cap_ui)
-	_api.log_info("INFINITE UNIT CAP v1.1.10: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.1.11: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	_restore_force_cap_if_needed(_collect_objects())
@@ -182,7 +181,7 @@ func apply_all() -> void:
 
 	_patch_force_cap_safe(objects)
 	_patch_cap_weight_safe(objects)
-	_patch_rts_settings()
+	_patch_rts_settings_file()
 
 	if bool(_api.get_setting("scan_all_nodes_perf", false)):
 		for node in _api.find_nodes("*", ""):
@@ -488,20 +487,45 @@ func _log_rts_constants() -> void:
 		message += str(key) + "=" + str(constants[key]) + " | "
 	_api.log_info("INFINITE UNIT CAP RTS CONSTANTS: " + message)
 
-func _patch_rts_settings() -> void:
+func _patch_rts_settings_file() -> void:
 	if not bool(_api.get_setting("patch_rts_settings_v1", true)):
 		return
-	if _rts_patch == null:
-		_rts_patch = _api.load_script("rts_patch.gd")
-	if _rts_patch == null:
+	var path := "user://rts_settings.txt"
+	if not FileAccess.file_exists(path):
 		return
+	var original := FileAccess.get_file_as_string(path)
 	var value := int(_cap_value)
 	if value < 1 or value > 10000000:
 		value = 100000
-	var instance = _rts_patch.new()
-	if instance == null:
+	var lines := original.split("\n")
+	var changed := false
+	for i in range(lines.size()):
+		var line := str(lines[i])
+		var stripped := line.strip_edges()
+		if stripped.begins_with("#") or not stripped.contains("unit cap"):
+			continue
+		var eq := line.find("=")
+		if eq < 0:
+			continue
+		var prefix := line.substr(0, eq + 1)
+		var rest := line.substr(eq + 1)
+		var hashpos := rest.find("#")
+		var comment := ""
+		if hashpos >= 0:
+			comment = rest.substr(hashpos)
+		lines[i] = prefix + " " + str(value) + "    " + comment
+		changed = true
+	if not changed:
 		return
-	instance.call("apply", value)
+	var updated := "\n".join(lines)
+	if updated == original:
+		return
+	var file = FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(updated)
+	file.close()
+	_api.log_info("INFINITE UNIT CAP: rts_settings.txt unit caps set to " + str(value))
 
 func _restore_force_cap_if_needed(objects) -> void:
 	for obj in objects:
