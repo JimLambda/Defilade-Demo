@@ -94,6 +94,13 @@ func _mod_init(api) -> void:
 		"default": true
 	})
 
+	_api.register_setting("cap_weight_copy_v1", {
+		"type": "bool",
+		"label": "Override Command._cap_weight()",
+		"description": "Forces the purchase UI weight to zero so infantry can keep being bought.",
+		"default": true
+	})
+
 	_api.register_setting("log_changes", {
 		"type": "bool",
 		"label": "Log Every Cap Change",
@@ -109,7 +116,7 @@ func _mod_init(api) -> void:
 	})
 
 	_api.on("match_started", func(_g): apply_all())
-	_api.log_info("INFINITE UNIT CAP v1.1.5: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.1.6: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	_restore_force_cap_if_needed(_collect_objects())
@@ -156,6 +163,7 @@ func apply_all() -> void:
 			_force_probe_done = true
 
 	_patch_force_cap_safe(objects)
+	_patch_cap_weight_safe(objects)
 
 	if bool(_api.get_setting("scan_all_nodes_perf", false)):
 		for node in _api.find_nodes("*", ""):
@@ -411,11 +419,49 @@ func _patch_force_cap_safe(objects) -> void:
 	sup.set_meta("no_cap_force_patched_v2", true)
 	_api.log_info("INFINITE UNIT CAP: force_cap overridden -> " + str(override_value) + " (state restored)")
 
+func _patch_cap_weight_safe(objects) -> void:
+	if not bool(_api.get_setting("cap_weight_copy_v1", true)):
+		return
+	var cmd = null
+	for obj in objects:
+		if obj != null and is_instance_valid(obj) and obj.has_method("_cap_weight"):
+			cmd = obj
+			break
+	if cmd == null or cmd.has_meta("no_cap_weight_patched_v2"):
+		return
+	var base_script = cmd.get_script()
+	if base_script == null or str(base_script.resource_path).is_empty():
+		return
+	var saved = {}
+	for p in cmd.get_property_list():
+		var prop = str(p.get("name", ""))
+		if prop.is_empty() or prop == "script":
+			continue
+		saved[prop] = cmd.get(prop)
+	var src = "extends \"" + str(base_script.resource_path) + "\"\nfunc _cap_weight(t):\n\treturn 0.0\n"
+	var derived = GDScript.new()
+	derived.source_code = src
+	if derived.reload(false) != OK:
+		_api.log_warn("INFINITE UNIT CAP: _cap_weight override failed to compile.")
+		return
+	_remember(cmd, "script", base_script)
+	cmd.set_script(derived)
+	for prop in saved.keys():
+		if _api.has_prop(cmd, prop):
+			cmd.set(prop, saved[prop])
+	cmd.set_meta("no_cap_weight_patched_v2", true)
+	_api.log_info("INFINITE UNIT CAP: Command._cap_weight overridden -> 0.0 (state restored)")
+
 func _restore_force_cap_if_needed(objects) -> void:
 	for obj in objects:
 		if obj == null or not is_instance_valid(obj):
 			continue
-		if not obj.has_meta("no_cap_force_patched") and not obj.has_meta("no_cap_force_patched_v2"):
+		var script_path = ""
+		if obj.has_meta("no_cap_force_patched") or obj.has_meta("no_cap_force_patched_v2"):
+			script_path = "res://scripts/logistics/supply_net.gd"
+		elif obj.has_meta("no_cap_weight_patched_v2"):
+			script_path = "res://scripts/ui/command.gd"
+		else:
 			continue
 		var saved = {}
 		for p in obj.get_property_list():
@@ -423,7 +469,7 @@ func _restore_force_cap_if_needed(objects) -> void:
 			if prop.is_empty() or prop == "script":
 				continue
 			saved[prop] = obj.get(prop)
-		var original = load("res://scripts/logistics/supply_net.gd")
+		var original = load(script_path)
 		if original != null:
 			obj.set_script(original)
 			for prop in saved.keys():
@@ -431,7 +477,8 @@ func _restore_force_cap_if_needed(objects) -> void:
 					obj.set(prop, saved[prop])
 			obj.remove_meta("no_cap_force_patched")
 			obj.remove_meta("no_cap_force_patched_v2")
-			_api.log_info("INFINITE UNIT CAP: restored original Supply script.")
+			obj.remove_meta("no_cap_weight_patched_v2")
+			_api.log_info("INFINITE UNIT CAP: restored original script on " + str(obj.name) + ".")
 
 func _remember(obj, prop: String, value) -> void:
 	var key = str(obj.get_instance_id()) + ":" + prop
