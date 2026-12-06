@@ -8,6 +8,7 @@ var _last_enabled = true
 var _diag_done = false
 var _ui_diag_done = false
 var _methods_diag_done = false
+var _force_probe_done = false
 
 func _mod_init(api) -> void:
 	_api = api
@@ -79,6 +80,13 @@ func _mod_init(api) -> void:
 		"default": true
 	})
 
+	_api.register_setting("probe_force_cap_v1", {
+		"type": "bool",
+		"label": "Find and Raise the force_cap Source",
+		"description": "Probes cap-related properties once, then keeps the one that controls force_cap.",
+		"default": true
+	})
+
 	_api.register_setting("log_changes", {
 		"type": "bool",
 		"label": "Log Every Cap Change",
@@ -94,7 +102,7 @@ func _mod_init(api) -> void:
 	})
 
 	_api.on("match_started", func(_g): apply_all())
-	_api.log_info("INFINITE UNIT CAP v1.1.1: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.1.2: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	apply_all()
@@ -135,6 +143,10 @@ func apply_all() -> void:
 	_patch_limiter(objects)
 	_reset_men_bought(objects)
 	_restore_force_cap_if_needed(objects)
+
+	if bool(_api.get_setting("probe_force_cap_v1", true)) and not _force_probe_done:
+		_probe_force_cap(objects)
+		_force_probe_done = true
 
 	if bool(_api.get_setting("scan_all_nodes_perf", false)):
 		for node in _api.find_nodes("*", ""):
@@ -301,6 +313,57 @@ func _raise_value(v, cap: int):
 			return {"changed": true, "value": out}
 		return {"changed": false, "value": v}
 	return {"changed": false, "value": v}
+
+func _probe_force_cap(objects) -> void:
+	var sup = null
+	for obj in objects:
+		if obj != null and is_instance_valid(obj) and obj.has_method("force_cap"):
+			sup = obj
+			break
+	if sup == null:
+		return
+	var base := float(sup.call("force_cap", 0))
+	var target := float(_cap_value)
+	var words := ["cap", "force", "men", "unit", "limit", "max", "rule", "mode", "squad", "weight"]
+	for obj in objects:
+		if obj == null or not is_instance_valid(obj):
+			continue
+		for p in obj.get_property_list():
+			var prop := str(p.get("name", ""))
+			if prop.is_empty() or prop == "script":
+				continue
+			var lower := prop.to_lower()
+			var relevant := false
+			for w in words:
+				if lower.contains(w):
+					relevant = true
+					break
+			if not relevant:
+				continue
+			var current = obj.get(prop)
+			if typeof(current) == TYPE_INT or typeof(current) == TYPE_FLOAT:
+				obj.set(prop, target)
+				var after := float(sup.call("force_cap", 0))
+				if after > base + 0.5:
+					_remember(obj, prop, current)
+					_api.log_info("INFINITE UNIT CAP: force_cap controlled by " + str(obj.name) + "." + prop + " -> " + str(after))
+					return
+				obj.set(prop, current)
+			elif current is Dictionary:
+				var original_dict: Dictionary = current.duplicate(true)
+				for key in original_dict.keys():
+					var val = original_dict[key]
+					if typeof(val) == TYPE_INT or typeof(val) == TYPE_FLOAT:
+						var trial: Dictionary = original_dict.duplicate(true)
+						trial[key] = target
+						obj.set(prop, trial)
+						var after2 := float(sup.call("force_cap", 0))
+						if after2 > base + 0.5:
+							_remember(obj, prop, original_dict)
+							_api.log_info("INFINITE UNIT CAP: force_cap controlled by " + str(obj.name) + "." + prop + "[" + str(key) + "] -> " + str(after2))
+							return
+						obj.set(prop, original_dict)
+	_api.log_info("INFINITE UNIT CAP: no property controlled force_cap (base=" + str(base) + ").")
 
 func _restore_force_cap_if_needed(objects) -> void:
 	for obj in objects:
