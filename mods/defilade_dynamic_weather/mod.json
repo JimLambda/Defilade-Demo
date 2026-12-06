@@ -1,0 +1,10 @@
+{
+  "id": "defilade_dynamic_weather",
+  "name": "Dynamic Weather & Drone-Blocking Storms",
+  "version": "1.0.1",
+  "author": "DefiladeSE Team",
+  "description": "Adds dynamic Blizzards, Sandstorms, Dense Fog, and Rainstorms with crisp explosion-safe atmosphere, zero permanent HUD clutter, 5-minute default clear sky intervals, reversible ground-unit vision debuff only (zero movement penalty), and full FPV drone, helicopter & airstrike grounding. Configure via F8 / F9. Requires DefiladeSE.",
+  "priority": 130,
+  "depends": [],
+  "entry": "main.gd"
+}

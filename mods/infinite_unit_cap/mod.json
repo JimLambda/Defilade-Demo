@@ -1,0 +1,10 @@
+{
+  "id": "infinite_unit_cap",
+  "name": "Infinite Unit Cap (Both Teams)",
+  "version": "1.0.8",
+  "author": "Local",
+  "description": "Raises or removes men/unit/squad limits for both teams in Conquest and Skirmish.",
+  "priority": 250,
+  "depends": [],
+  "entry": "main.gd"
+}

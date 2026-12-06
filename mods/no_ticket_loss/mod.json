@@ -1,0 +1,10 @@
+{
+  "id": "no_ticket_loss",
+  "name": "No Ticket Loss (Both Teams)",
+  "version": "1.0.0",
+  "author": "Local",
+  "description": "Freezes Conquest tickets for both teams so flag captures cannot drain them.",
+  "priority": 300,
+  "depends": [],
+  "entry": "main.gd"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "sandbox_unlocker",
+  "name": "Battle Sandbox Unlocker",
+  "version": "1.0.2",
+  "author": "Community",
+  "description": "Enables native Battle Sandbox in the demo and restores normal button interaction and brighter menu styling. Requires DefiladeSE.",
+  "priority": 100,
+  "depends": [],
+  "entry": "main.gd"
+}

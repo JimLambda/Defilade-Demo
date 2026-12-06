@@ -1,0 +1,445 @@
+extends Node
+
+var _api = null
+var _accum = 0.0
+var _cap_value = 100000
+var _originals = {}
+var _last_enabled = true
+var _diag_done = false
+var _ui_diag_done = false
+var _methods_diag_done = false
+
+func _mod_init(api) -> void:
+	_api = api
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	_api.register_setting("enabled", {
+		"type": "bool",
+		"label": "Remove Unit Cap",
+		"description": "Raise men/unit/squad limits for both teams.",
+		"default": true
+	})
+
+	_api.register_setting("cap_value", {
+		"type": "int",
+		"label": "Replacement Cap Value",
+		"description": "Value used instead of the vanilla per-side unit cap.",
+		"default": 100000,
+		"min": 1,
+		"max": 2147483647,
+		"step": 1000
+	})
+
+	_api.register_setting("unlock_ui_perf", {
+		"type": "bool",
+		"label": "Also Raise Unit Sliders in Menus",
+		"description": "Scans menu sliders. Off by default because it is expensive.",
+		"default": false
+	})
+
+	_api.register_setting("raise_120_sliders", {
+		"type": "bool",
+		"label": "Raise Any Slider Capped at 120",
+		"description": "Catches setup sliders whose label text is not readable by the mod.",
+		"default": true
+	})
+
+	_api.register_setting("scan_all_nodes_perf", {
+		"type": "bool",
+		"label": "Scan All Scene Nodes for Cap Properties",
+		"description": "Very expensive. Enable only briefly for diagnostics.",
+		"default": false
+	})
+
+	_api.register_setting("ui_diagnostics", {
+		"type": "bool",
+		"label": "Log All Menu Sliders Once",
+		"description": "Lists slider names and max values so the exact setup cap can be found.",
+		"default": false
+	})
+
+	_api.register_setting("log_cap_methods", {
+		"type": "bool",
+		"label": "Log Cap-Related Methods Once",
+		"description": "Lists men/unit/cap/max methods. Use during a match when 116/120 appears.",
+		"default": false
+	})
+
+	_api.register_setting("disable_master_limiter", {
+		"type": "bool",
+		"label": "Disable Main.master_limiter (Infantry Cap)",
+		"description": "Turns off the vanilla master limiter that caps infantry per team.",
+		"default": true
+	})
+
+	_api.register_setting("reset_men_bought", {
+		"type": "bool",
+		"label": "Also Reset Supply.men_bought Counters",
+		"description": "Fallback only: zeros the per-team infantry purchase counters if a cap remains.",
+		"default": false
+	})
+
+	_api.register_setting("log_changes", {
+		"type": "bool",
+		"label": "Log Every Cap Change",
+		"description": "Writes a log line when a cap property or slider is raised.",
+		"default": false
+	})
+
+	_api.register_setting("diagnostics", {
+		"type": "bool",
+		"label": "Log Cap-Related Game Properties Once",
+		"description": "Lists matching properties in the DefiladeSE log.",
+		"default": false
+	})
+
+	_api.on("match_started", func(_g): apply_all())
+	_api.log_info("INFINITE UNIT CAP v1.0.8: Loaded")
+
+func _mod_ready(_api_passed) -> void:
+	apply_all()
+
+func _mod_unload() -> void:
+	restore_all()
+	if _api:
+		_api.log_info("INFINITE UNIT CAP: Unloaded and caps restored.")
+
+func _process(delta: float) -> void:
+	if _api == null:
+		return
+
+	var enabled = bool(_api.get_setting("enabled", true))
+	if enabled != _last_enabled:
+		_last_enabled = enabled
+		if not enabled:
+			restore_all()
+	if not enabled:
+		return
+
+	_accum += delta
+	if _accum < 1.0:
+		return
+	_accum = 0.0
+	apply_all()
+
+func apply_all() -> void:
+	if _api == null or not bool(_api.get_setting("enabled", true)):
+		return
+
+	_cap_value = int(_api.get_setting("cap_value", 100000))
+	var objects = _collect_objects()
+
+	for obj in objects:
+		_patch_object(obj)
+
+	_patch_limiter(objects)
+	_reset_men_bought(objects)
+
+	if bool(_api.get_setting("scan_all_nodes_perf", false)):
+		for node in _api.find_nodes("*", ""):
+			if is_instance_valid(node) and str(node.get_path()).find("DefiladeSE") < 0:
+				_patch_object(node)
+
+	if bool(_api.get_setting("unlock_ui_perf", false)):
+		_patch_ui()
+
+	if bool(_api.get_setting("diagnostics", false)) and not _diag_done:
+		_log_diagnostics(objects)
+
+	if bool(_api.get_setting("ui_diagnostics", false)) and not _ui_diag_done:
+		_log_ui_ranges()
+		_log_setup_candidates()
+		_ui_diag_done = true
+
+	if bool(_api.get_setting("log_cap_methods", false)) and not _methods_diag_done:
+		_log_cap_methods(objects)
+		_log_cap_values(objects)
+		_methods_diag_done = true
+
+func _collect_objects() -> Array:
+	var out = []
+	var g = _api.get_game()
+	if g == null or not is_instance_valid(g):
+		return out
+
+	out.append(g)
+
+	var sup = g.get("supply")
+	if sup != null and is_instance_valid(sup):
+		out.append(sup)
+		var cfg = sup.get("cfg")
+		if cfg != null and is_instance_valid(cfg):
+			out.append(cfg)
+
+	var cmd = g.get("command")
+	if cmd != null and is_instance_valid(cmd):
+		out.append(cmd)
+
+	var sup_node = g.get_node_or_null("Supply")
+	if sup_node != null and is_instance_valid(sup_node):
+		out.append(sup_node)
+
+	var con = g.get_node_or_null("Supply/RtsConquest")
+	if con != null and is_instance_valid(con):
+		out.append(con)
+
+	return out
+
+func _patch_object(obj) -> void:
+	for p in obj.get_property_list():
+		var prop = str(p.get("name", ""))
+		if prop.is_empty() or not _is_cap_name(prop, obj):
+			continue
+
+		var current = obj.get(prop)
+		var result = _raise_value(current, _cap_value)
+		if bool(result.get("changed", false)):
+			_remember(obj, prop, current)
+			obj.set(prop, result.get("value"))
+			if bool(_api.get_setting("log_changes", false)):
+				_api.log_info("INFINITE UNIT CAP: " + str(obj.name) + "." + prop + " -> " + str(result.get("value")))
+
+func _patch_ui() -> void:
+	for node in _api.find_nodes("*", "Range"):
+		_raise_range(node)
+
+	for label in _api.find_nodes("*", "Label"):
+		if not is_instance_valid(label):
+			continue
+		if not _is_unit_text(str(label.get("text"))):
+			continue
+		var parent = label.get_parent()
+		if parent == null:
+			continue
+		for sibling in parent.get_children():
+			if sibling is Range:
+				_raise_range(sibling)
+
+func _raise_range(node) -> void:
+	if not is_instance_valid(node):
+		return
+	if str(node.get_path()).find("DefiladeSE") >= 0:
+		return
+	if not _api.has_prop(node, "max_value"):
+		return
+
+	var current = node.get("max_value")
+	var related = _is_unit_text(str(node.name))
+	if not related:
+		var check_props = ["tooltip_text", "prefix", "suffix"]
+		for prop in check_props:
+			if _api.has_prop(node, prop) and _is_unit_text(str(node.get(prop))):
+				related = true
+				break
+	if not related and bool(_api.get_setting("raise_120_sliders", true)):
+		if absf(float(current) - 120.0) < 0.5:
+			related = true
+	if not related:
+		return
+
+	var result = _raise_value(current, _cap_value)
+	if bool(result.get("changed", false)):
+		_remember(node, "max_value", current)
+		node.set("max_value", result.get("value"))
+		if bool(_api.get_setting("log_changes", false)):
+			_api.log_info("INFINITE UNIT CAP: " + str(node.name) + ".max_value -> " + str(result.get("value")))
+
+func _is_unit_text(text: String) -> bool:
+	var lower = " " + text.to_lower().replace("_", " ").replace("-", " ") + " "
+	if lower.contains(" unit"):
+		return true
+	if lower.contains(" men "):
+		return true
+	if lower.contains(" squad"):
+		return true
+	if lower.contains(" soldier"):
+		return true
+	if lower.contains(" troop"):
+		return true
+	if lower.contains(" manpower"):
+		return true
+	return false
+
+func _is_cap_name(prop: String, obj) -> bool:
+	var lower = " " + prop.to_lower().replace("_", " ") + " "
+	if lower.contains(" max ") and obj.has_method("men"):
+		return true
+	var subject = lower.contains(" men ") or lower.contains(" unit") or lower.contains(" squad") or lower.contains(" soldier") or lower.contains(" troop") or lower.contains(" manpower")
+	var capword = lower.contains(" max") or lower.contains(" cap") or lower.contains(" limit")
+	return subject and capword
+
+func _raise_value(v, cap: int):
+	if v is int:
+		if v < cap:
+			return {"changed": true, "value": cap}
+		return {"changed": false, "value": v}
+	if v is float:
+		if v < float(cap):
+			return {"changed": true, "value": float(cap)}
+		return {"changed": false, "value": v}
+	if v is Array:
+		var out = []
+		var changed = false
+		for item in v:
+			var result = _raise_value(item, cap)
+			out.append(result.get("value"))
+			if bool(result.get("changed", false)):
+				changed = true
+		if changed:
+			return {"changed": true, "value": out}
+		return {"changed": false, "value": v}
+	if v is Dictionary:
+		var out = {}
+		var changed = false
+		for key in v.keys():
+			var result = _raise_value(v[key], cap)
+			out[key] = result.get("value")
+			if bool(result.get("changed", false)):
+				changed = true
+		if changed:
+			return {"changed": true, "value": out}
+		return {"changed": false, "value": v}
+	return {"changed": false, "value": v}
+
+func _remember(obj, prop: String, value) -> void:
+	var key = str(obj.get_instance_id()) + ":" + prop
+	if _originals.has(key):
+		return
+	var saved = value
+	if value is Array or value is Dictionary:
+		saved = value.duplicate(true)
+	_originals[key] = {"obj": obj, "prop": prop, "value": saved}
+
+func restore_all() -> void:
+	for key in _originals.keys():
+		var record = _originals[key]
+		var obj = record.get("obj")
+		if obj != null and is_instance_valid(obj):
+			obj.set(str(record.get("prop", "")), record.get("value"))
+	_originals.clear()
+
+func _patch_limiter(objects) -> void:
+	if not bool(_api.get_setting("disable_master_limiter", true)):
+		return
+	for obj in objects:
+		if obj == null or not is_instance_valid(obj):
+			continue
+		if not _api.has_prop(obj, "master_limiter"):
+			continue
+		var current = obj.get("master_limiter")
+		if bool(current):
+			_remember(obj, "master_limiter", current)
+			obj.set("master_limiter", false)
+			if bool(_api.get_setting("log_changes", false)):
+				_api.log_info("INFINITE UNIT CAP: " + str(obj.name) + ".master_limiter -> false")
+
+func _reset_men_bought(objects) -> void:
+	if not bool(_api.get_setting("reset_men_bought", false)):
+		return
+	for obj in objects:
+		if obj == null or not is_instance_valid(obj):
+			continue
+		if not _api.has_prop(obj, "men_bought"):
+			continue
+		var bought = obj.get("men_bought")
+		if not (bought is Dictionary):
+			continue
+		var changed = false
+		for key in bought.keys():
+			if float(bought[key]) > 0.0:
+				bought[key] = 0
+				changed = true
+		if changed:
+			_remember(obj, "men_bought", bought)
+			obj.set("men_bought", bought)
+
+func _log_diagnostics(objects: Array) -> void:
+	_diag_done = true
+	var message = ""
+	for obj in objects:
+		for p in obj.get_property_list():
+			var prop = str(p.get("name", ""))
+			var lower = " " + prop.to_lower().replace("_", " ") + " "
+			if lower.contains(" men ") or lower.contains(" unit") or lower.contains(" squad") or lower.contains(" cap") or lower.contains(" limit") or lower.contains(" limiter") or lower.contains(" max"):
+				message += str(obj.name) + "." + prop + "=" + str(obj.get(prop)) + " | "
+	_api.log_info("INFINITE UNIT CAP DIAG: " + message)
+
+func _log_ui_ranges() -> void:
+	_ui_diag_done = true
+	var message = ""
+	for node in _api.find_nodes("*", "Range"):
+		if not is_instance_valid(node):
+			continue
+		if str(node.get_path()).find("DefiladeSE") >= 0:
+			continue
+		var parent_name = "?"
+		var parent = node.get_parent()
+		if parent != null:
+			parent_name = str(parent.name)
+		message += parent_name + "/" + str(node.name) + ".max=" + str(node.get("max_value")) + " | "
+	_api.log_info("INFINITE UNIT CAP UI DIAG: " + message)
+
+func _log_setup_candidates() -> void:
+	var message = ""
+	for node in _api.find_nodes("*", ""):
+		if not is_instance_valid(node):
+			continue
+		if str(node.get_path()).find("DefiladeSE") >= 0:
+			continue
+		var info = ""
+		if _api.has_prop(node, "text"):
+			var text = str(node.get("text"))
+			if text.find("120") >= 0 or _is_unit_text(text):
+				info += " text=" + text
+		for p in node.get_property_list():
+			var prop = str(p.get("name", ""))
+			if _is_cap_name(prop, node):
+				info += " " + prop + "=" + str(node.get(prop))
+		if info != "":
+			var parent_name = "?"
+			var parent = node.get_parent()
+			if parent != null:
+				parent_name = str(parent.name)
+			message += str(node.get_class()) + ":" + parent_name + "/" + str(node.name) + info + " | "
+	_api.log_info("INFINITE UNIT CAP SETUP DIAG: " + message)
+
+func _log_cap_methods(objects) -> void:
+	var message = ""
+	for obj in objects:
+		if obj == null or not is_instance_valid(obj):
+			continue
+		for method in obj.get_method_list():
+			var name = str(method.get("name", ""))
+			var lower = " " + name.to_lower().replace("_", " ") + " "
+			if lower.contains(" men ") or lower.contains(" unit") or lower.contains(" squad") or lower.contains(" cap") or lower.contains(" limit") or lower.contains(" max"):
+				message += str(obj.name) + "." + name + " | "
+	_api.log_info("INFINITE UNIT CAP METHOD DIAG: " + message)
+
+func _log_cap_values(objects) -> void:
+	var sup = null
+	for obj in objects:
+		if obj != null and is_instance_valid(obj) and obj.has_method("men_max"):
+			sup = obj
+			break
+	if sup == null:
+		return
+	var message = ""
+	for team in range(2):
+		for force in range(4):
+			var cur = "?"
+			var cap = "?"
+			if sup.has_method("men"):
+				cur = str(sup.call("men", team, force))
+			if sup.has_method("men_max"):
+				cap = str(sup.call("men_max", team, force))
+			message += "t" + str(team) + "f" + str(force) + " men=" + cur + " max=" + cap + " | "
+	if sup.has_method("cap_words"):
+		message += "cap_words=" + str(sup.call("cap_words", 0)) + " | "
+	if sup.has_method("no_men_words"):
+		message += "no_men_words=" + str(sup.call("no_men_words", 0, 5)) + " | "
+	var cfg = sup.get("cfg")
+	if cfg != null and is_instance_valid(cfg):
+		for p in cfg.get_property_list():
+			var prop = str(p.get("name", ""))
+			message += "cfg." + prop + "=" + str(cfg.get(prop)) + " | "
+	_api.log_info("INFINITE UNIT CAP VALUES DIAG: " + message)

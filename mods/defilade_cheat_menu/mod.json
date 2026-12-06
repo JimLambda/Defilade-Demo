@@ -1,0 +1,10 @@
+{
+  "id": "defilade_cheat_menu",
+  "name": "Defilade Tactical Cheat & Sandbox Menu",
+  "version": "1.0.4",
+  "author": "DefiladeSE Team",
+  "description": "Single-player & Skirmish Cheat & Sandbox Menu (Press F10): Supply/Manpower/Strikes/Nukes, Soldier & Vehicle God Mode, Infinite Ammo & No Jams, No Suppression, Fog Reveal, Speed Multiplier, and Camera-Target Sandbox Spawner. Requires DefiladeSE.",
+  "priority": 150,
+  "depends": [],
+  "entry": "main.gd"
+}

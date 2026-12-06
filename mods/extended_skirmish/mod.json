@@ -1,0 +1,10 @@
+{
+    "id": "extended_skirmish",
+    "name": "Extended Skirmish",
+    "version": "1.0.2",
+    "author": "Local",
+    "description": "Configurable starting conquest tickets through DefiladeSE.",
+    "priority": 200,
+    "depends": [],
+    "entry": "main.gd"
+}

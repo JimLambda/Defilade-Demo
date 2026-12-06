@@ -1,0 +1,10 @@
+{
+  "id": "example_tactical_tweaks",
+  "name": "Tactical Camera & Battlefield HUD (Example Mod)",
+  "version": "1.0.0",
+  "author": "DefiladeSE Team",
+  "description": "Reference example mod demonstrating DefiladeSE MCM settings, hotkeys (F8 Slow-Mo), camera pitch/zoom overrides, live unit counter HUD, and match/spawn event hooks.",
+  "priority": 100,
+  "depends": [],
+  "entry": "main.gd"
+}

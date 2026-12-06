@@ -1,0 +1,10 @@
+{
+  "id": "defilade_brutal_gore",
+  "name": "Brutal Gore & Persistent Battlefield",
+  "version": "1.0.0",
+  "author": "DefiladeSE Team",
+  "description": "Amplifies Defilade's native blood mist, arterial bursts, ground blood pools, wounded bleed trails, explosive trauma debris, vehicle cookoffs & turret tosses, plus FPS-optimized persistent corpses & wrecks. Configure live in F9 -> Mods & Settings. Requires DefiladeSE.",
+  "priority": 120,
+  "depends": [],
+  "entry": "main.gd"
+}
