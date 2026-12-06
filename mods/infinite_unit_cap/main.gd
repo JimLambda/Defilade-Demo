@@ -133,10 +133,11 @@ func _mod_init(api) -> void:
 
 	_api.on("match_started", func(_g): apply_all())
 	_api.register_hotkey("log_cap_ui_hotkey", KEY_F7, "Log Unit-Cap UI Text (while hovering)", _log_cap_ui)
-	_api.log_info("INFINITE UNIT CAP v1.1.9: Loaded")
+	_api.log_info("INFINITE UNIT CAP v1.1.10: Loaded")
 
 func _mod_ready(_api_passed) -> void:
 	_restore_force_cap_if_needed(_collect_objects())
+	_log_rts_constants()
 	apply_all()
 
 func _mod_unload() -> void:
@@ -473,6 +474,19 @@ func _patch_cap_weight_safe(objects) -> void:
 			cmd.set(prop, saved[prop])
 	cmd.set_meta("no_cap_weight_patched_v2", true)
 	_api.log_info("INFINITE UNIT CAP: Command._cap_weight overridden -> 0.0 (state restored)")
+
+func _log_rts_constants() -> void:
+	var panel = get_tree().root.get_node_or_null("Main/RtsPanel")
+	if panel == null or not is_instance_valid(panel):
+		return
+	var script = panel.get_script()
+	if script == null:
+		return
+	var constants = script.get_script_constant_map()
+	var message = ""
+	for key in constants.keys():
+		message += str(key) + "=" + str(constants[key]) + " | "
+	_api.log_info("INFINITE UNIT CAP RTS CONSTANTS: " + message)
 
 func _patch_rts_settings() -> void:
 	if not bool(_api.get_setting("patch_rts_settings_v1", true)):
